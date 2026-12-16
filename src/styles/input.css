@@ -1,0 +1,35 @@
+@import "tailwindcss";
+@source "../**/*.{ts,tsx}";
+
+@theme {
+  --color-primary: #1D4ED8;
+  --color-accent: #3B82F6;
+  --color-soft: #EFF6FF;
+  --color-ink: #111827;
+  --font-sans: "Vazirmatn", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+body {
+  background: #FFFFFF;
+  color: #111827;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Single collapsible (no nested collapses) */
+details.cat-details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+details.cat-details > summary::-webkit-details-marker {
+  display: none;
+}
+details.cat-details .chev {
+  transition: transform 0.2s ease;
+}
+details.cat-details[open] .chev {
+  transform: rotate(180deg);
+}

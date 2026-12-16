@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local dev (NEVER commit .dev.vars)
+# SUPABASE_URL is in wrangler.toml [vars]
+SUPABASE_ANON_KEY=your-anon-key-here
+# SUPABASE_SERVICE_ROLE_KEY must NEVER be in GitHub — only in Workers secrets
+# SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-here
+# TELEGRAM_BOT_TOKEN=your-telegram-bot-token-here
