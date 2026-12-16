@@ -59,3 +59,62 @@ export function whatsappLink(number: string | null, text?: string): string | nul
   const msg = text ? `?text=${encodeURIComponent(text)}` : ''
   return `https://wa.me/${clean}${msg}`
 }
+
+// ===== قۆناغ ٢: هەژمار و داواکاری =====
+
+export interface Profile {
+  user_id: string
+  full_name: string
+  phone: string
+  governorate: string
+  district: string
+  landmark: string
+  created_at?: string
+}
+
+export interface OrderItem {
+  product_id: string
+  name: string
+  price_iqd: number
+  qty: number
+}
+
+export interface Order {
+  id: string
+  user_id: string
+  status: string
+  items: OrderItem[]
+  subtotal_iqd: number
+  delivery_fee_iqd: number
+  total_iqd: number
+  governorate: string
+  district: string
+  landmark: string
+  phone: string
+  note: string | null
+  created_at: string
+  cancelled_at: string | null
+}
+
+export interface DeliveryFee {
+  governorate: string
+  fee_iqd: number
+}
+
+// لەکاتی نەبەستنی دیاتابەس — جۆرە پارێزگاکان (ناوی ڕاست، نرخ ٠ تا کاتێک مالک دابنێت)
+export const GOVERNORATES_FALLBACK = [
+  'هەولێر', 'سلێمانی', 'دهۆک', 'حەڵەبجە', 'کەرکوک', 'نەینەوا', 'دیالە',
+  'سەلاحەدین', 'ئەنبار', 'بەغدا', 'بابل', 'کەربەلا', 'نەجەف', 'واسط',
+  'میسان', 'ذی قار', 'قادسیە', 'موصل', 'بصرە',
+]
+
+export const ORDER_STATUSES = ['نوێ', 'پشتڕاستکراوە', 'نێردراوە', 'گەیشتووە', 'گەڕاوەتەوە', 'هەڵوەشاوە'] as const
+
+export const STATUS_STYLE: Record<string, string> = {
+  'نوێ': 'bg-blue-50 text-blue-700',
+  'پشتڕاستکراوە': 'bg-indigo-50 text-indigo-700',
+  'نێردراوە': 'bg-amber-50 text-amber-700',
+  'گەیشتووە': 'bg-green-50 text-green-700',
+  'گەڕاوەتەوە': 'bg-orange-50 text-orange-700',
+  'هەڵوەشاوە': 'bg-red-50 text-red-700',
+}
