@@ -7,7 +7,7 @@ import type { Env } from './types'
 // failure and fall back to empty/default data.
 const TIMEOUT_MS = 3000
 
-function timedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+export function timedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const controller = new AbortController()
   const external = init?.signal
   if (external) {

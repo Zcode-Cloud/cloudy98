@@ -1,11 +1,27 @@
 import { Hono } from 'hono'
-import type { Env, StoreSettings, Category, Product } from './types'
-import { DEFAULT_SETTINGS } from './types'
-import { getSupabase } from './db'
+import type { Context } from 'hono'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import type { Env, StoreSettings, Category, Product, DeliveryFee, Profile, Order } from './types'
+import { DEFAULT_SETTINGS, GOVERNORATES_FALLBACK } from './types'
+import { getSupabase, timedFetch } from './db'
+import {
+  getSessionUser,
+  resolveSession,
+  setSessionCookies,
+  clearSessionCookies,
+  isLoginBlocked,
+  recordLoginFailure,
+  clearLoginFailures,
+  safeNext,
+} from './auth'
+import { normalizePhone, phoneToEmail } from './phone'
 import { Layout } from './views/layout'
 import { HomePage } from './views/home'
 import { ProductPage, NotFoundProduct } from './views/product'
 import { InfoPage, ContactPage } from './views/info'
+import { SignupPage, LoginPage } from './views/auth'
+import { CheckoutPage } from './views/checkout'
+import { AccountPage } from './views/account'
 
 const app = new Hono<{ Bindings: Env }>()
 
@@ -32,6 +48,146 @@ async function loadSettings(env: Env): Promise<StoreSettings> {
   }
 }
 
+// هێڵی هەژمار بۆ هێڵی سەرەکی — لە JWT دەخوێنێتەوە، بێ گفتوگۆی سێرڤەر
+function pageUser(c: Context<{ Bindings: Env }>): { name: string } | null {
+  const u = getSessionUser(c)
+  return u && u.name ? { name: u.name } : null
+}
+
+// نرخی گەیاندن بۆ پارێزگاکان (خوێندنی گشتی — هەموو کەسێک بەبێ چوونەژوورەوە)
+let feesCache: { value: DeliveryFee[]; at: number } | null = null
+
+async function loadFees(env: Env): Promise<DeliveryFee[]> {
+  if (feesCache && Date.now() - feesCache.at < CACHE_TTL_MS) {
+    return feesCache.value
+  }
+  const fallback: DeliveryFee[] = GOVERNORATES_FALLBACK.map((g) => ({ governorate: g, fee_iqd: 0 }))
+  const sb = getSupabase(env)
+  if (!sb) {
+    feesCache = { value: fallback, at: Date.now() }
+    return fallback
+  }
+  try {
+    const { data, error } = await sb.from('delivery_fees').select('*').order('governorate')
+    const value = error || !data || data.length === 0 ? fallback : (data as DeliveryFee[])
+    feesCache = { value, at: Date.now() }
+    return value
+  } catch {
+    feesCache = { value: fallback, at: Date.now() }
+    return fallback
+  }
+}
+
+// پرۆفایلی خۆی userەکە — بە تۆکنی خۆیەکە (RLS خۆی دادەستنێت)
+// ئەگەر نەدۆزرایەوە (شەبە/هەڵە) metadataی JWT بەکاردێتەوە
+async function fetchOwnProfile(env: Env, token: string): Promise<Profile | null> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null
+  try {
+    const res = await timedFetch(`${env.SUPABASE_URL}/rest/v1/profiles?select=*&limit=1`, {
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${token}`,
+      },
+    })
+    if (!res.ok) return null
+    const rows = await res.json()
+    return Array.isArray(rows) && rows[0] ? (rows[0] as Profile) : null
+  } catch {
+    return null
+  }
+}
+
+// پرۆفایل بە fallback: گەڕانی دیاتابەس → ئەگەر نەبوو، metadataی session
+function profileOrMeta(
+  profile: Profile | null,
+  user: { id: string; name: string; phone: string | null; governorate: string | null; district: string | null; landmark: string | null }
+): Profile | null {
+  if (profile) return profile
+  if (!user.phone && !user.governorate) return null
+  return {
+    user_id: user.id,
+    full_name: user.name,
+    phone: user.phone ?? '',
+    governorate: user.governorate ?? '',
+    district: user.district ?? '',
+    landmark: user.landmark ?? '',
+  }
+}
+
+// داواکارییەکانی خۆی userەکە — RLS تەنها داواکارییەکانی خۆی دەداتەوە
+async function fetchOwnOrders(env: Env, token: string): Promise<Order[]> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return []
+  try {
+    const res = await timedFetch(
+      `${env.SUPABASE_URL}/rest/v1/orders?select=*&order=created_at.desc`,
+      {
+        headers: {
+          apikey: env.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    )
+    if (!res.ok) return []
+    const rows = await res.json()
+    return Array.isArray(rows) ? (rows as Order[]) : []
+  } catch {
+    return []
+  }
+}
+
+// گفتوگۆی RPCی سێرڤەر بە تۆکنی userەکە (create_order / cancel_order)
+async function rpcCall(
+  env: Env,
+  token: string,
+  fn: string,
+  args: Record<string, unknown>
+): Promise<{ ok: boolean; status: number; data: unknown; message: string }> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    return { ok: false, status: 503, data: null, message: 'not_configured' }
+  }
+  try {
+    const res = await timedFetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(args),
+    })
+    const data = await res.json().catch(() => null)
+    const message =
+      res.ok ? '' : String((data as any)?.message ?? (data as any)?.error ?? 'rpc_error')
+    return { ok: res.ok, status: res.status, data, message }
+  } catch {
+    return { ok: false, status: 503, data: null, message: 'network_error' }
+  }
+}
+
+// وەرگیرتنی هەڵەی RPC بۆ پەیامی کوردی
+const RPC_ERRORS: Record<string, [ContentfulStatusCode, string]> = {
+  unauthenticated: [401, 'پێویستە چوونەژوورەوە بکەیت'],
+  invalid_items: [400, 'سەبەتەکەت هەڵەیە — دووبارە هەوڵ بدە'],
+  invalid_qty: [400, 'ژمارەی کاڵا هەڵەیە (١ تا ٩٩)'],
+  duplicate_item: [400, 'بەشێکی تکراوە لە سەبەتەدا هەیە'],
+  address_required: [400, 'ناوسانی گەیاندن پڕ بکەوە (پارێزگا، ناوینا، نیشانە)'],
+  product_unavailable: [409, 'بەشێکی کاڵاکە نەمادراوە — سەبەتەکەت چاک بکەوە'],
+  out_of_stock: [409, 'کاڵاکە تەواو بووە — ژمارەکە کەمە'],
+  unknown_governorate: [400, 'پارێزگەکە نەناسراوە — هەڵبژێرەوە'],
+  not_found: [404, 'داواکارییەکە نەدۆزرایەوە'],
+  not_cancelable: [409, 'تەنها داواکارییەکی نوێ دەتوانرێت هەڵوەشدرێت'],
+  network_error: [503, 'پەیوەندی بە سێرڤەر ناتواوە — دووبارە هەوڵ بدە'],
+  not_configured: [500, 'ڕێکخستنی سیستەم هەڵەیە'],
+  rpc_error: [500, 'هەڵەیەک ڕوویدا — دووبارە هەوڵ بدە'],
+}
+
+function rpcError(message: string, status: number): { code: ContentfulStatusCode; error: string } {
+  const hit = RPC_ERRORS[message]
+  if (hit) return { code: hit[0], error: hit[1] }
+  if (status === 401) return { code: 401, error: 'پێویستە چوونەژوورەوە بکەیت' }
+  return { code: 500, error: 'هەڵەیەک ڕوویدا — دووبارە هەوڵ بدە' }
+}
+
 app.get('/', async (c) => {
   const env = c.env
   const configured = !!(env.SUPABASE_URL && env.SUPABASE_ANON_KEY)
@@ -45,7 +201,7 @@ app.get('/', async (c) => {
   ])
 
   const html = (
-    <Layout title="ماڵپەڕ" settings={settings} searchQuery={q}>
+    <Layout title="ماڵپەڕ" settings={settings} searchQuery={q} user={pageUser(c)}>
       <HomePage
         settings={settings}
         categories={categories}
@@ -145,14 +301,14 @@ app.get('/product/:id', async (c) => {
 
   if (!product) {
     return c.html(
-      <Layout title="کاڵا نەدۆزرایەوە" settings={settings}>
+      <Layout title="کاڵا نەدۆزرایەوە" settings={settings} user={pageUser(c)}>
         <NotFoundProduct settings={settings} />
       </Layout>
     )
   }
 
   return c.html(
-    <Layout title={product.name} settings={settings}>
+    <Layout title={product.name} settings={settings} user={pageUser(c)}>
       <ProductPage settings={settings} product={product} />
     </Layout>
   )
@@ -162,7 +318,7 @@ app.get('/product/:id', async (c) => {
 app.get('/cart', async (c) => {
   const settings = await loadSettings(c.env)
   const html = (
-    <Layout title="سەبەتە" settings={settings}>
+    <Layout title="سەبەتە" settings={settings} user={pageUser(c)}>
       <div class="max-w-3xl mx-auto px-4 py-10">
         <h1 class="text-2xl md:text-3xl font-extrabold">سەبەتەکەت</h1>
         <div id="cart-body" class="mt-6"></div>
@@ -188,7 +344,8 @@ app.get('/cart', async (c) => {
               '<div class="mt-4 flex items-center justify-between rounded-2xl bg-soft p-4">' +
               '<span class="font-extrabold">کۆی گشتی</span><span class="font-extrabold text-primary">' +
               total.toLocaleString('en-US') + ' د.ع</span></div>' +
-              '<p class="mt-3 text-sm text-gray-500 text-center">پارەدان و گەیاندن لە قۆناغی ٢ زیاد دەکرێن</p>';
+              '<a href="/checkout" class="mt-4 block text-center rounded-xl bg-primary text-white py-3 font-bold hover:bg-blue-700">بڕۆ بۆ پشکنین و داواکردن</a>' +
+              '<p class="mt-3 text-sm text-gray-500 text-center">پارەدان بە کاشە لە کاتی گەیاندن — پێویستە هەژمارت هەبێت</p>';
             el.querySelectorAll('[data-rm]').forEach((b) => {
               b.addEventListener('click', () => {
                 cart.splice(Number(b.getAttribute('data-rm')), 1);
@@ -204,6 +361,314 @@ app.get('/cart', async (c) => {
     </Layout>
   )
   return c.html(html)
+})
+
+// ===== قۆناغ ٢: هەژمار، پشکنین، داواکاری =====
+
+// تۆمارکردن — پێشتر چوونەژوورەکراوە؟ بگەڕێنەوە
+app.get('/signup', async (c) => {
+  const session = await resolveSession(c)
+  if (session) return c.redirect(safeNext(c.req.query('next')))
+  const settings = await loadSettings(c.env)
+  const fees = await loadFees(c.env)
+  const next = safeNext(c.req.query('next'))
+  return c.html(
+    <Layout title="تۆمارکردن" settings={settings} user={pageUser(c)}>
+      <SignupPage fees={fees} next={next} />
+    </Layout>
+  )
+})
+
+// چوونەژوورەوە
+app.get('/login', async (c) => {
+  const session = await resolveSession(c)
+  if (session) return c.redirect(safeNext(c.req.query('next')))
+  const settings = await loadSettings(c.env)
+  const next = safeNext(c.req.query('next'))
+  return c.html(
+    <Layout title="چوونەژوورەوە" settings={settings} user={pageUser(c)}>
+      <LoginPage next={next} />
+    </Layout>
+  )
+})
+
+// پشکنین — پێویستە چوونەژوورەوە بکەیت (کاری پێویست: داواکردن پێویستە هەژمار هەبێت)
+app.get('/checkout', async (c) => {
+  const settings = await loadSettings(c.env)
+  const session = await resolveSession(c)
+  if (!session) return c.redirect('/login?next=%2Fcheckout')
+  const [fees, rawProfile] = await Promise.all([
+    loadFees(c.env),
+    fetchOwnProfile(c.env, session.accessToken),
+  ])
+  const profile = profileOrMeta(rawProfile, session.user)
+  return c.html(
+    <Layout title="پشکنین و داواکردن" settings={settings} user={{ name: session.user.name }}>
+      <CheckoutPage
+        profile={profile}
+        fees={fees}
+        userName={session.user.name || 'دوست'}
+        userPhone={session.user.phone}
+      />
+    </Layout>
+  )
+})
+
+// هەژمارم — پرۆفایل + داواکارییەکان
+app.get('/account', async (c) => {
+  const settings = await loadSettings(c.env)
+  const session = await resolveSession(c)
+  if (!session) return c.redirect('/login?next=%2Faccount')
+  const [rawProfile, orders] = await Promise.all([
+    fetchOwnProfile(c.env, session.accessToken),
+    fetchOwnOrders(c.env, session.accessToken),
+  ])
+  const profile = profileOrMeta(rawProfile, session.user)
+  const created = c.req.query('created')
+  return c.html(
+    <Layout title="هەژمارم" settings={settings} user={{ name: session.user.name }}>
+      <AccountPage
+        name={session.user.name || 'دوست'}
+        profile={profile}
+        orders={orders}
+        created={created && orders.some((o) => o.id === created) ? created : null}
+      />
+    </Layout>
+  )
+})
+
+// ===== APIی هەژمار =====
+
+app.post('/api/auth/signup', async (c) => {
+  const env = c.env
+  let body: any
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({ error: 'داڵاوەکە هەڵەیە' }, 400)
+  }
+
+  const name = String(body.name ?? '').trim()
+  const phone = normalizePhone(body.phone)
+  const governorate = String(body.governorate ?? '').trim()
+  const district = String(body.district ?? '').trim()
+  const landmark = String(body.landmark ?? '').trim()
+  const password = String(body.password ?? '')
+
+  if (name.length < 2 || name.length > 100) return c.json({ error: 'ناوی تەواو بنووسە' }, 400)
+  if (!phone) return c.json({ error: 'ناوبانگی تەلەفۆن هەڵەیە — وەک 07501234567 بنووسە' }, 400)
+  if (!governorate || !district || !landmark) {
+    return c.json({ error: 'ناوسانی گەیاندن پڕ بکەوە (پارێزگا، ناوینا، نیشانە)' }, 400)
+  }
+  if (password.length < 6) return c.json({ error: 'وشەی نهێنی دەبێت لانیکەم ٦ پیت بێت' }, 400)
+  if (password.length > 200) return c.json({ error: 'وشەی نهێنی زۆر درێژە' }, 400)
+
+  const sb = getSupabase(env)
+  if (!sb) return c.json({ error: 'ڕێکخستنی سیستەم هەڵەیە' }, 500)
+
+  // تۆمارکردن لە Supabase Auth — کلیل هەڵنادەرێت لە لایەنەکەدا
+  let data: any, error: any
+  try {
+    ;({ data, error } = await sb.auth.signUp({
+      email: phoneToEmail(phone),
+      password,
+      options: { data: { full_name: name, phone, governorate, district, landmark } },
+    }))
+  } catch (e) {
+    return c.json({ error: 'پەیوەندی بە سێرڤەر ناتواوە — دووبارە هەوڵ بدە' }, 503)
+  }
+
+  if (error) {
+    const msg = String(error.message ?? '')
+    // هەڵەی شەبە (fetch failed / timeout) — نابێت وەک هەڵەی بەکارهێنەر پیشان بدرێت
+    if (/fetch|network|timeout|socket/i.test(msg)) {
+      return c.json({ error: 'پەیوەندی بە سێرڤەر ناتواوە — دووبارە هەوڵ بدە' }, 503)
+    }
+    if (error.status === 422 || /already/i.test(msg)) {
+      return c.json({ error: 'ئەم ناوبانگە پێشتر تۆمارکراوە — تکایە چوونەژوورەوە بکە' }, 409)
+    }
+    if (/password/i.test(msg)) {
+      return c.json({ error: 'وشەی نهێنی زۆر هەڵەیە — لانیکەم ٦ پیت دەبێت' }, 400)
+    }
+    if (/rate|too many/i.test(msg)) {
+      return c.json({ error: 'زۆر هەوڵی تۆمارکردن کردووە — کاتێکی تر هەوڵ بدە' }, 429)
+    }
+    return c.json({ error: 'هەڵەیەک ڕوویدا — دووبارە هەوڵ بدە' }, 500)
+  }
+
+  const session = data?.session
+  if (!session?.access_token) {
+    return c.json({ error: 'تۆمارکردن سەرکەوتوو بوو بەڵام پشتڕاستکردنی هەژمار پێویستە — پەیوەندیمان پێبکە' }, 500)
+  }
+
+  // پرۆفایل دروست بکە بە تۆکنی خۆی userەکە (RLS ڕێگە دەدات)
+  try {
+    const res = await timedFetch(`${env.SUPABASE_URL}/rest/v1/profiles`, {
+      method: 'POST',
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY!,
+        Authorization: `Bearer ${session.access_token}`,
+        'content-type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        user_id: data.user?.id,
+        full_name: name,
+        phone,
+        governorate,
+        district,
+        landmark,
+      }),
+    })
+    if (!res.ok) console.error('profile insert failed:', res.status, await res.text().catch(() => ''))
+  } catch (e) {
+    console.error('profile insert error:', e)
+  }
+
+  setSessionCookies(c, session)
+  return c.json({ redirect: safeNext(body.next) })
+})
+
+app.post('/api/auth/login', async (c) => {
+  const env = c.env
+  let body: any
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({ error: 'داڵاوەکە هەڵەیە' }, 400)
+  }
+
+  const phone = normalizePhone(body.phone)
+  const password = String(body.password ?? '')
+  if (!phone) return c.json({ error: 'ناوبانگی تەلەفۆن هەڵەیە — وەک 07501234567 بنووسە' }, 400)
+  if (!password) return c.json({ error: 'وشەی نهێنی بنووسە' }, 400)
+
+  const ip =
+    c.req.header('cf-connecting-ip') ??
+    c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ??
+    'local'
+
+  // ڕات-لیمیت: ٥ هەڵەی چوونەژوورەوە بۆ هەمان تەلەفۆن لە پەنجە خولەکدا
+  if (await isLoginBlocked(env, phone, ip)) {
+    return c.json(
+      { error: 'زۆر هەوڵی چوونەژوورەوەی هەڵە کردووە — تکایە لە دوای ١٥ خولەک دووبارە هەوڵ بدە' },
+      429
+    )
+  }
+
+  const sb = getSupabase(env)
+  if (!sb) return c.json({ error: 'ڕێکخستنی سیستەم هەڵەیە' }, 500)
+
+  let data: any, error: any
+  try {
+    ;({ data, error } = await sb.auth.signInWithPassword({
+      email: phoneToEmail(phone),
+      password,
+    }))
+  } catch (e) {
+    return c.json({ error: 'پەیوەندی بە سێرڤەر ناتواوە — دووبارە هەوڵ بدە' }, 503)
+  }
+
+  if (error || !data?.session) {
+    const msg = String(error?.message ?? '')
+    // هەڵەی شەبە — نەیبینێتەوە بۆ ڕات-لیمیت و وەک هەڵەی بەکارهێنەر پیشان نەدەدرێت
+    if (/fetch|network|timeout|socket/i.test(msg)) {
+      return c.json({ error: 'پەیوەندی بە سێرڤەر ناتواوە — دووبارە هەوڵ بدە' }, 503)
+    }
+    if (/rate|too many/i.test(msg)) {
+      return c.json({ error: 'زۆر هەوڵی چوونەژوورەوەی هەڵە کردووە — کاتێکی تر هەوڵ بدە' }, 429)
+    }
+    // تەنها هەڵەی ڕاستەقینەی بەکارهێنەر ڕات-لیمیت دەکات
+    await recordLoginFailure(env, phone, ip)
+    return c.json({ error: 'ناوبانگی تەلەفۆن یان وشەی نهێنی هەڵەیە' }, 401)
+  }
+
+  await clearLoginFailures(env, phone)
+  setSessionCookies(c, data.session)
+  return c.json({ redirect: safeNext(body.next) })
+})
+
+app.post('/api/auth/logout', async (c) => {
+  clearSessionCookies(c)
+  return c.json({ ok: true })
+})
+
+// ===== APIی داواکاری =====
+
+app.post('/api/orders', async (c) => {
+  const env = c.env
+  const session = await resolveSession(c)
+  if (!session) return c.json({ error: 'پێویستە چوونەژوورەوە بکەیت' }, 401)
+
+  let body: any
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({ error: 'داڵاوەکە هەڵەیە' }, 400)
+  }
+
+  const items = Array.isArray(body.items) ? body.items : null
+  if (!items || items.length < 1 || items.length > 100) {
+    return c.json({ error: 'سەبەتەکەت بەتاڵە یان زۆر قەبارەیە' }, 400)
+  }
+  const cleanItems: { product_id: string; qty: number }[] = []
+  const seen = new Set<string>()
+  for (const it of items) {
+    const pid = String(it?.product_id ?? '')
+    const qty = Number(it?.qty)
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pid)) {
+      return c.json({ error: 'سەبەتەکەت هەڵەیە — دووبارە هەوڵ بدە' }, 400)
+    }
+    if (!Number.isInteger(qty) || qty < 1 || qty > 99) {
+      return c.json({ error: 'ژمارەی کاڵا هەڵەیە (١ تا ٩٩)' }, 400)
+    }
+    if (seen.has(pid)) continue
+    seen.add(pid)
+    cleanItems.push({ product_id: pid, qty })
+  }
+
+  const governorate = String(body.governorate ?? '').trim()
+  const district = String(body.district ?? '').trim()
+  const landmark = String(body.landmark ?? '').trim()
+  const note = String(body.note ?? '').trim().slice(0, 500)
+  if (!governorate || !district || !landmark) {
+    return c.json({ error: 'ناوسانی گەیاندن پڕ بکەوە (پارێزگا، ناوینا، نیشانە)' }, 400)
+  }
+  const phone = normalizePhone(body.phone) ?? normalizePhone(session.user.phone)
+  if (!phone) return c.json({ error: 'ناوبانگی تەلەفۆن هەڵەیە — وەک 07501234567 بنووسە' }, 400)
+
+  // کۆی گشتی و نرخ لە سێرڤەردا دەپشکنرێت (create_order) — نرخی کۆن نایەنرێتەوە
+  const result = await rpcCall(env, session.accessToken, 'create_order', {
+    p_items: cleanItems,
+    p_governorate: governorate,
+    p_district: district,
+    p_landmark: landmark,
+    p_phone: phone,
+    p_note: note || null,
+  })
+  if (!result.ok) {
+    const e = rpcError(result.message, result.status)
+    return c.json({ error: e.error }, e.code)
+  }
+  return c.json({ id: result.data })
+})
+
+app.post('/api/orders/:id/cancel', async (c) => {
+  const env = c.env
+  const session = await resolveSession(c)
+  if (!session) return c.json({ error: 'پێویستە چوونەژوورەوە بکەیت' }, 401)
+
+  const id = c.req.param('id')
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return c.json({ error: 'ناوبانگی داواکاری هەڵەیە' }, 400)
+  }
+
+  const result = await rpcCall(env, session.accessToken, 'cancel_order', { p_order: id })
+  if (!result.ok) {
+    const e = rpcError(result.message, result.status)
+    return c.json({ error: e.error }, e.code)
+  }
+  return c.json({ status: result.data })
 })
 
 const aboutSections = [
@@ -248,7 +713,7 @@ const privacySections = [
 
 app.get('/about', async (c) =>
   c.html(
-    <Layout title="دەربارەی ئێمە" settings={await loadSettings(c.env)}>
+    <Layout title="دەربارەی ئێمە" settings={await loadSettings(c.env)} user={pageUser(c)}>
       <InfoPage settings={DEFAULT_SETTINGS} title="دەربارەی ئێمە" sections={aboutSections} />
     </Layout>
   )
@@ -256,28 +721,28 @@ app.get('/about', async (c) =>
 app.get('/contact', async (c) => {
   const settings = await loadSettings(c.env)
   return c.html(
-    <Layout title="پەیوەندی" settings={settings}>
+    <Layout title="پەیوەندی" settings={settings} user={pageUser(c)}>
       <ContactPage settings={settings} />
     </Layout>
   )
 })
 app.get('/delivery', async (c) =>
   c.html(
-    <Layout title="گەیاندن" settings={await loadSettings(c.env)}>
+    <Layout title="گەیاندن" settings={await loadSettings(c.env)} user={pageUser(c)}>
       <InfoPage settings={DEFAULT_SETTINGS} title="گەیاندن و پارەدان" sections={deliverySections} />
     </Layout>
   )
 )
 app.get('/returns', async (c) =>
   c.html(
-    <Layout title="گەڕاندنەوە" settings={await loadSettings(c.env)}>
+    <Layout title="گەڕاندنەوە" settings={await loadSettings(c.env)} user={pageUser(c)}>
       <InfoPage settings={DEFAULT_SETTINGS} title="سیاسەتی گەڕاندنەوە" sections={returnsSections} />
     </Layout>
   )
 )
 app.get('/privacy', async (c) =>
   c.html(
-    <Layout title="سیاسەتی تایبەتمەندی" settings={await loadSettings(c.env)}>
+    <Layout title="سیاسەتی تایبەتمەندی" settings={await loadSettings(c.env)} user={pageUser(c)}>
       <InfoPage settings={DEFAULT_SETTINGS} title="سیاسەتی تایبەتمەندی" sections={privacySections} />
     </Layout>
   )
@@ -286,7 +751,7 @@ app.get('/privacy', async (c) =>
 app.notFound(async (c) => {
   const settings = await loadSettings(c.env)
   return c.html(
-    <Layout title="نەدۆزرایەوە" settings={settings}>
+    <Layout title="نەدۆزرایەوە" settings={settings} user={pageUser(c)}>
       <div class="max-w-3xl mx-auto px-4 py-16 text-center">
         <h1 class="text-2xl font-extrabold">پەڕەکە نەدۆزرایەوە</h1>
         <a href="/" class="mt-6 inline-block rounded-xl bg-primary text-white px-6 py-3 font-bold">

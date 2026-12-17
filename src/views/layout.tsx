@@ -6,8 +6,9 @@ export function Layout(props: {
   settings: StoreSettings
   children: any
   searchQuery?: string
+  user?: { name: string } | null
 }) {
-  const { title, settings, children, searchQuery } = props
+  const { title, settings, children, searchQuery, user } = props
   const wa = whatsappLink(settings.whatsapp_number)
 
   return (
@@ -55,6 +56,18 @@ export function Layout(props: {
                 گەڕان
               </button>
             </form>
+
+            <a
+              href={user ? '/account' : '/login'}
+              class="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2 text-sm font-bold hover:bg-soft"
+              aria-label={user ? 'هەژمارم' : 'چوونەژوورەوە'}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <span class="hidden sm:inline">{user ? 'هەژمارم' : 'چوونەژوورەوە'}</span>
+            </a>
 
             <a
               href="/cart"
