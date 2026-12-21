@@ -9,6 +9,11 @@ binding = "ASSETS"
 [vars]
 SUPABASE_URL = "https://jljhdqklrfzejrbyuksq.supabase.co"
 
+# Workers Logs — console.error لە Cloudflare → Observability → Logs دەردەبێت
+[observability]
+enabled = true
+head_sampling_rate = 1
+
 # Secrets (SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, TELEGRAM_BOT_TOKEN)
 # must be set with: wrangler secret put <NAME>
 # Local dev: copy .dev.vars.example to .dev.vars (gitignored)

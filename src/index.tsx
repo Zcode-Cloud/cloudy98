@@ -475,11 +475,13 @@ app.post('/api/auth/signup', async (c) => {
       options: { data: { full_name: name, phone, governorate, district, landmark } },
     }))
   } catch (e) {
+    console.error('[auth] signup exception', e instanceof Error ? e.message : String(e))
     return c.json({ error: 'پەیوەندی بە سێرڤەر ناتواوە — دووبارە هەوڵ بدە' }, 503)
   }
 
   if (error) {
     const msg = String(error.message ?? '')
+    console.error('[auth] signup error', JSON.stringify({ status: error.status, code: error.code, message: msg }))
     // هەڵەی شەبە (fetch failed / timeout) — نابێت وەک هەڵەی بەکارهێنەر پیشان بدرێت
     if (/fetch|network|timeout|socket/i.test(msg)) {
       return c.json({ error: 'پەیوەندی بە سێرڤەر ناتواوە — دووبارە هەوڵ بدە' }, 503)
@@ -566,11 +568,13 @@ app.post('/api/auth/login', async (c) => {
       password,
     }))
   } catch (e) {
+    console.error('[auth] login exception', e instanceof Error ? e.message : String(e))
     return c.json({ error: 'پەیوەندی بە سێرڤەر ناتواوە — دووبارە هەوڵ بدە' }, 503)
   }
 
   if (error || !data?.session) {
     const msg = String(error?.message ?? '')
+    console.error('[auth] login error', JSON.stringify({ status: error?.status, code: error?.code, message: msg, hasSession: !!data?.session }))
     // هەڵەی شەبە — نەیبینێتەوە بۆ ڕات-لیمیت و وەک هەڵەی بەکارهێنەر پیشان نەدەدرێت
     if (/fetch|network|timeout|socket/i.test(msg)) {
       return c.json({ error: 'پەیوەندی بە سێرڤەر ناتواوە — دووبارە هەوڵ بدە' }, 503)
