@@ -1,6 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import { seedCategories, seedProducts } from '../lib/data/seed';
 
+/** Localized JSON text fields are stored as Prisma Json inputs. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const json = (v: unknown) => v as any;
+
 const prisma = new PrismaClient();
 
 async function main() {
@@ -8,11 +12,11 @@ async function main() {
   for (const c of seedCategories) {
     await prisma.category.upsert({
       where: { slug: c.slug },
-      update: { name: c.name },
+      update: { name: json(c.name) },
       create: {
         id: c.id,
         slug: c.slug,
-        name: c.name,
+        name: json(c.name),
         parentId: c.parentId
       }
     });
@@ -23,8 +27,8 @@ async function main() {
     await prisma.product.upsert({
       where: { slug: p.slug },
       update: {
-        name: p.name,
-        description: p.description,
+        name: json(p.name),
+        description: p.description ? json(p.description) : undefined,
         price: p.price,
         discountPrice: p.discountPrice,
         brand: p.brand,
@@ -37,8 +41,8 @@ async function main() {
       create: {
         id: p.id,
         slug: p.slug,
-        name: p.name,
-        description: p.description,
+        name: json(p.name),
+        description: p.description ? json(p.description) : undefined,
         price: p.price,
         discountPrice: p.discountPrice,
         brand: p.brand,
