@@ -20,6 +20,7 @@ const CITIES = ['Erbil', 'Baghdad', 'Mosul', 'Basra', 'Karbala', 'Sulaymaniyah']
 
 export function CheckoutClient({ locale }: { locale: string }) {
   const t = useTranslations('checkout');
+  const cartT = useTranslations('cart');
   const { items, subtotal, clear } = useCart();
   const router = useRouter();
 
@@ -88,19 +89,19 @@ export function CheckoutClient({ locale }: { locale: string }) {
 
   if (trackingCode) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <div className="mb-4 text-6xl">✅</div>
         <h1 className="text-2xl font-bold text-slate-900">{t('successTitle')}</h1>
         <p className="mt-2 text-slate-600">{t('successText')}</p>
-        <div className="mt-6 rounded-xl border-2 border-dashed border-teal-400 bg-teal-50 p-6">
-          <div className="text-sm text-teal-600">{t('trackingCode')}</div>
-          <div className="mt-1 text-3xl font-extrabold tracking-widest text-teal-800">
+        <div className="mt-6 rounded-xl border-2 border-dashed border-brand-400 bg-brand-50 p-6">
+          <div className="text-sm text-brand-600">{t('trackingCode')}</div>
+          <div className="mt-1 text-3xl font-extrabold tracking-widest text-brand-800">
             {trackingCode}
           </div>
         </div>
         <Link
           href="/orders"
-          className="mt-6 inline-block rounded-full bg-teal-700 px-6 py-2.5 text-sm font-medium text-white hover:bg-teal-600"
+          className="btn-primary mt-6"
         >
           {t('viewOrders')}
         </Link>
@@ -110,11 +111,11 @@ export function CheckoutClient({ locale }: { locale: string }) {
 
   if (items.length === 0) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-slate-500">{t('emptyCart')}</p>
         <Link
           href="/products"
-          className="mt-4 inline-block rounded-full bg-teal-700 px-6 py-2.5 text-sm font-medium text-white hover:bg-teal-600"
+          className="btn-primary mt-4"
         >
           {t('continueShopping')}
         </Link>
@@ -123,12 +124,14 @@ export function CheckoutClient({ locale }: { locale: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
-      <h1 className="mb-6 text-3xl font-bold">{t('title')}</h1>
+    <div className="site-container py-10 sm:py-14">
+      <h1 className="mb-8 text-3xl font-extrabold tracking-[-0.04em] text-slate-950 sm:text-4xl">
+        {t('title')}
+      </h1>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <form onSubmit={handleSubmit} className="space-y-4 lg:col-span-2">
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="surface-card p-5 sm:p-6">
             <h2 className="mb-4 text-lg font-bold">{t('shippingInfo')}</h2>
 
             <Field
@@ -155,7 +158,7 @@ export function CheckoutClient({ locale }: { locale: string }) {
                 <select
                   value={form.province}
                   onChange={(e) => setForm({ ...form, province: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-teal-500"
+                  className="field"
                 >
                   {CITIES.map((c) => (
                     <option key={c} value={c}>
@@ -171,7 +174,7 @@ export function CheckoutClient({ locale }: { locale: string }) {
                 <select
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-teal-500"
+                  className="field"
                 >
                   {CITIES.map((c) => (
                     <option key={c} value={c}>
@@ -197,7 +200,7 @@ export function CheckoutClient({ locale }: { locale: string }) {
                 value={form.note}
                 onChange={(e) => setForm({ ...form, note: e.target.value })}
                 rows={2}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-teal-500"
+                className="field"
                 placeholder={t('driverNotePlaceholder')}
               />
             </div>
@@ -210,15 +213,15 @@ export function CheckoutClient({ locale }: { locale: string }) {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-teal-700 py-3.5 font-semibold text-white hover:bg-teal-600 disabled:bg-slate-300"
+            className="btn-primary w-full"
           >
             {submitting ? t('placing') : t('placeOrder')}
           </button>
         </form>
 
         {/* Summary */}
-        <div className="h-fit rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-4 text-lg font-bold">{t('summary')}</h2>
+        <div className="surface-card h-fit p-5 sm:p-6 lg:sticky lg:top-28">
+          <h2 className="mb-4 text-lg font-bold">{cartT('summary')}</h2>
           <ul className="space-y-3">
             {items.map((item) => (
               <li key={item.product.id} className="flex justify-between gap-2 text-sm">
@@ -233,16 +236,16 @@ export function CheckoutClient({ locale }: { locale: string }) {
           </ul>
           <div className="mt-4 space-y-2 border-t border-slate-200 pt-3 text-sm">
             <div className="flex justify-between text-slate-600">
-              <span>{t('subtotal')}</span>
+              <span>{cartT('subtotal')}</span>
               <span>{formatPrice(subtotal, locale)}</span>
             </div>
             <div className="flex justify-between text-slate-600">
-              <span>{t('shipping')}</span>
+              <span>{cartT('shipping')}</span>
               <span>{formatPrice(shipping, locale)}</span>
             </div>
             <div className="flex justify-between border-t border-slate-200 pt-2 font-bold">
-              <span>{t('total')}</span>
-              <span className="text-teal-700">{formatPrice(total, locale)}</span>
+              <span>{cartT('total')}</span>
+              <span className="text-brand-700">{formatPrice(total, locale)}</span>
             </div>
           </div>
         </div>
@@ -267,8 +270,8 @@ function Field({
   inputMode?: 'tel' | 'text';
 }) {
   return (
-    <div className="mb-3">
-      <label className="mb-1 block text-sm font-medium text-slate-700">
+    <div className="mb-4">
+      <label className="mb-2 block text-sm font-medium text-slate-700">
         {label} {required && <span className="text-red-500">*</span>}
       </label>
       <input
@@ -276,9 +279,7 @@ function Field({
         inputMode={inputMode}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`w-full rounded-lg border px-3 py-2 text-sm focus:border-teal-500 ${
-          error ? 'border-red-400' : 'border-slate-200'
-        }`}
+        className={`field ${error ? '!border-rose-400' : ''}`}
       />
       {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
     </div>

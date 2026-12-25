@@ -13,7 +13,8 @@
     "login": "Login",
     "logout": "Logout",
     "register": "Register",
-    "language": "Language"
+    "language": "Language",
+    "announcement": "Curated for Kurdistan · Pay on delivery"
   },
   "common": {
     "search": "Search",
@@ -34,16 +35,26 @@
     "close": "Close"
   },
   "home": {
-    "heroTitle": "Your online store",
-    "heroSubtitle": "Products in three languages — Kurdish, Arabic, and English",
-    "shopNow": "Shop now",
+    "heroTitle": "Everyday favorites, thoughtfully curated.",
+    "heroSubtitle": "Discover quality tech, style, home and more — all in one place, in your language.",
+    "shopNow": "Shop the collection",
     "featured": "Featured products",
     "categories": "Categories",
     "viewAll": "View all",
     "newArrivals": "New arrivals",
     "freeShipping": "Free shipping",
     "securePayment": "Secure payment",
-    "support": "24/7 support"
+    "support": "24/7 support",
+    "eyebrow": "Curated for Kurdistan",
+    "browseCategories": "Explore categories",
+    "categoriesEyebrow": "Find your thing",
+    "featuredEyebrow": "Handpicked for you",
+    "lovedByCustomers": "Loved by customers",
+    "curated": "Quality, curated",
+    "promoEyebrow": "A little more joy",
+    "promoTitle": "Make room for good things.",
+    "promoText": "Fresh finds and everyday essentials, chosen with care.",
+    "promoCta": "Explore all products"
   },
   "products": {
     "title": "Products",
@@ -68,7 +79,9 @@
     "noProducts": "No products found",
     "noResults": "No products match your filters",
     "searchPlaceholder": "Search products...",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "eyebrow": "The Cloudy collection",
+    "subtitle": "Thoughtfully selected products for your everyday."
   },
   "product": {
     "description": "Description",
@@ -88,7 +101,10 @@
     "addToWishlist": "Add to wishlist",
     "removeFromWishlist": "Remove from wishlist",
     "sku": "SKU",
-    "stock": "Available stock"
+    "stock": "Available stock",
+    "backToProducts": "Back to products",
+    "deliveryNote": "Delivery across Iraq",
+    "returnsNote": "Friendly support when you need it"
   },
   "cart": {
     "title": "Shopping cart",
@@ -130,7 +146,8 @@
     "viewOrders": "View my orders",
     "emptyCart": "Your cart is empty",
     "backToHome": "Back to home",
-    "fillRequired": "Please fill in the required fields"
+    "fillRequired": "Please fill in the required fields",
+    "continueShopping": "Continue shopping"
   },
   "auth": {
     "loginTitle": "Login",
@@ -236,6 +253,9 @@
     "orders": "Orders",
     "about": "About",
     "contact": "Contact",
-    "quickLinks": "Quick links"
+    "quickLinks": "Quick links",
+    "delivery": "Local delivery",
+    "secure": "Pay on delivery",
+    "madeWithCare": "Made with care in Kurdistan"
   }
 }

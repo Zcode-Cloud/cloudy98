@@ -11,7 +11,19 @@ export const seedCategories: Category[] = [
   { id: 'cat-books', slug: 'books', name: { ku: 'کتێب', ar: 'كتب', en: 'Books' } }
 ];
 
-const img = (seed: string) => `https://picsum.photos/seed/${seed}/600/600`;
+const localImages: Record<string, string> = {
+  earbuds1: '/images/products/earbuds.jpg',
+  watch1: '/images/products/watch.jpg',
+  tshirt1: '/images/products/tshirt.jpg',
+  sneakers1: '/images/products/sneakers.jpg',
+  coffee1: '/images/products/coffee.jpg',
+  cream1: '/images/products/cream.jpg',
+  yoga1: '/images/products/yoga.jpg',
+  book1: '/images/products/book.jpg'
+};
+
+const img = (seed: string) =>
+  localImages[seed] || `https://picsum.photos/seed/${seed}/600/600`;
 
 export const seedProducts: Product[] = [
   {

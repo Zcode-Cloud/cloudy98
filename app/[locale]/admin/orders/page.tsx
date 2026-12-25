@@ -54,7 +54,7 @@ export default async function AdminOrdersPage({
                 <td className="px-4 py-3 font-mono text-slate-800">{o.code}</td>
                 <td className="px-4 py-3 text-slate-700">{o.customer}</td>
                 <td className="px-4 py-3 text-slate-500">{o.city}</td>
-                <td className="px-4 py-3 font-semibold text-teal-700">
+                <td className="px-4 py-3 font-semibold text-brand-700">
                   {formatPrice(o.total, locale)}
                 </td>
                 <td className="px-4 py-3">
@@ -64,7 +64,7 @@ export default async function AdminOrdersPage({
                 </td>
                 <td className="px-4 py-3">
                   {NEXT_STATUS[o.status] ? (
-                    <button className="text-teal-700 hover:underline">
+                    <button className="text-brand-700 hover:underline">
                       → {NEXT_STATUS[o.status]}
                     </button>
                   ) : o.status === 'PENDING' ? (

@@ -16,7 +16,7 @@ export default async function AdminProductsPage({
     <div className="mx-auto max-w-7xl px-4 py-8">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold">{t('manageProducts')}</h1>
-        <button className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-600">
+        <button className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">
           + {t('addProduct')}
         </button>
       </div>
@@ -39,7 +39,7 @@ export default async function AdminProductsPage({
                   {localize(p.name, locale)}
                 </td>
                 <td className="px-4 py-3 text-slate-500">{p.categoryId || '—'}</td>
-                <td className="px-4 py-3 font-semibold text-teal-700">
+                <td className="px-4 py-3 font-semibold text-brand-700">
                   {formatPrice(effectivePriceSafe(p), locale)}
                 </td>
                 <td className="px-4 py-3">
@@ -57,7 +57,7 @@ export default async function AdminProductsPage({
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex gap-2">
-                    <button className="text-teal-700 hover:underline">{t('edit')}</button>
+                    <button className="text-brand-700 hover:underline">{t('edit')}</button>
                     <button className="text-red-600 hover:underline">{t('delete')}</button>
                   </div>
                 </td>

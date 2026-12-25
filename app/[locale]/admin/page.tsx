@@ -50,13 +50,13 @@ export default async function AdminPage({
         <div className="flex gap-2">
           <Link
             href="/admin/products"
-            className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-600"
+            className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600"
           >
             {t('manageProducts')}
           </Link>
           <Link
             href="/admin/orders"
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-teal-500"
+            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-brand-500"
           >
             {t('manageOrders')}
           </Link>
@@ -91,7 +91,7 @@ export default async function AdminPage({
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_COLORS[o.status]}`}>
                     {o.status}
                   </span>
-                  <span className="text-sm font-bold text-teal-700">
+                  <span className="text-sm font-bold text-brand-700">
                     {formatPrice(o.total, locale)}
                   </span>
                 </div>

@@ -32,7 +32,7 @@ export default async function LocaleLayout({
             <CartProvider>
               <div className="flex min-h-screen flex-col">
                 <Header />
-                <main className="flex-1">{children}</main>
+                <main className="flex-1 overflow-x-hidden">{children}</main>
                 <Footer />
               </div>
             </CartProvider>

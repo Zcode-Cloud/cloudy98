@@ -13,7 +13,8 @@
     "login": "تسجيل الدخول",
     "logout": "تسجيل الخروج",
     "register": "التسجيل",
-    "language": "اللغة"
+    "language": "اللغة",
+    "announcement": "مختارات للكردستان · الدفع عند الاستلام"
   },
   "common": {
     "search": "بحث",
@@ -34,16 +35,26 @@
     "close": "إغلاق"
   },
   "home": {
-    "heroTitle": "متجرك الإلكتروني",
-    "heroSubtitle": "منتجات بثلاث لغات — الكردية والعربية والإنجليزية",
-    "shopNow": "تسوق الآن",
+    "heroTitle": "منتجات يومية مختارة بعناية.",
+    "heroSubtitle": "اكتشف التقنية والأزياء والمنزل والمزيد — في مكان واحد وب لغتك.",
+    "shopNow": "تسوّق المجموعة",
     "featured": "منتجات مميزة",
     "categories": "الفئات",
     "viewAll": "عرض الكل",
     "newArrivals": "وصل حديثاً",
     "freeShipping": "شحن مجاني",
     "securePayment": "دفع آمن",
-    "support": "دعم ٢٤/٧"
+    "support": "دعم ٢٤/٧",
+    "eyebrow": "مختارات للكردستان",
+    "browseCategories": "استكشف الفئات",
+    "categoriesEyebrow": "اعثر على ما يناسبك",
+    "featuredEyebrow": "مختارات لك",
+    "lovedByCustomers": "يحبها عملاؤنا",
+    "curated": "جودة مختارة",
+    "promoEyebrow": "لمسة من السعادة",
+    "promoTitle": "امنح المكان لما هو جميل.",
+    "promoText": "قطع جديدة واحتياجات يومية اختيرت بعناية.",
+    "promoCta": "استكشف كل المنتجات"
   },
   "products": {
     "title": "المنتجات",
@@ -68,7 +79,9 @@
     "noProducts": "لا توجد منتجات",
     "noResults": "لا توجد منتجات تطابق عوامل التصفية",
     "searchPlaceholder": "ابحث عن منتجات...",
-    "clearFilters": "مسح التصفية"
+    "clearFilters": "مسح التصفية",
+    "eyebrow": "مجموعة Cloudy",
+    "subtitle": "منتجات مختارة بعناية لاحتياجاتك اليومية."
   },
   "product": {
     "description": "الوصف",
@@ -88,7 +101,10 @@
     "addToWishlist": "أضف إلى المفضلة",
     "removeFromWishlist": "إزالة من المفضلة",
     "sku": "رمز المنتج",
-    "stock": "المخزون المتوفر"
+    "stock": "المخزون المتوفر",
+    "backToProducts": "العودة إلى المنتجات",
+    "deliveryNote": "توصيل في جميع أنحاء العراق",
+    "returnsNote": "دعم ودود عندما تحتاج إليه"
   },
   "cart": {
     "title": "سلة التسوق",
@@ -130,7 +146,8 @@
     "viewOrders": "عرض طلباتي",
     "emptyCart": "سلتك فارغة",
     "backToHome": "العودة للرئيسية",
-    "fillRequired": "الرجاء ملء الحقول المطلوبة"
+    "fillRequired": "الرجاء ملء الحقول المطلوبة",
+    "continueShopping": "مواصلة التسوق"
   },
   "auth": {
     "loginTitle": "تسجيل الدخول",
@@ -236,6 +253,9 @@
     "orders": "الطلبات",
     "about": "من نحن",
     "contact": "اتصل بنا",
-    "quickLinks": "روابط سريعة"
+    "quickLinks": "روابط سريعة",
+    "delivery": "توصيل محلي",
+    "secure": "الدفع عند الاستلام",
+    "madeWithCare": "صنع بعناية في كردستان"
   }
 }
