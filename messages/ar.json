@@ -240,7 +240,13 @@
     "description": "الوصف",
     "imageUrl": "رابط الصورة",
     "createShipping": "إنشاء سعر شحن",
-    "amount": "المبلغ"
+    "amount": "المبلغ",
+    "administration": "الإدارة",
+    "dashboardDescription": "نظرة واضحة على المبيعات والطلبات والعملاء والمخزون.",
+    "productsDescription": "أدر الكتالوج والأسعار والمخزون من مكان واحد.",
+    "ordersDescription": "تابع طلبات العملاء وحدّث حالات التوصيل.",
+    "viewStore": "عرض المتجر",
+    "viewAll": "عرض الكل"
   },
   "footer": {
     "rights": "جميع الحقوق محفوظة",

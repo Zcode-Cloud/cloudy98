@@ -24,7 +24,8 @@ export function Header() {
   const links = [
     { href: '/', label: t('home') },
     { href: '/products', label: t('products') },
-    { href: '/account', label: t('account') }
+    { href: '/account', label: t('account') },
+    { href: '/admin', label: t('admin') }
   ];
 
   const isActive = (href: string) =>

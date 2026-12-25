@@ -240,7 +240,13 @@
     "description": "Description",
     "imageUrl": "Image URL",
     "createShipping": "Create shipping",
-    "amount": "Amount"
+    "amount": "Amount",
+    "administration": "Administration",
+    "dashboardDescription": "A clear overview of sales, orders, customers and inventory.",
+    "productsDescription": "Manage your catalog, pricing and stock from one place.",
+    "ordersDescription": "Track customer orders and keep delivery statuses up to date.",
+    "viewStore": "View store",
+    "viewAll": "View all"
   },
   "footer": {
     "rights": "All rights reserved",

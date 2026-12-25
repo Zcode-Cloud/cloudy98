@@ -1,28 +1,15 @@
 import { unstable_setRequestLocale } from 'next-intl/server';
 import { getTranslations } from 'next-intl/server';
+import { Link } from '@/i18n/navigation';
 import { formatPrice } from '@/lib/utils';
-
-const ORDERS = [
-  { code: 'ORD-K3M9X2PQ', status: 'PENDING', city: 'Erbil', total: 64, date: '2026-12-22', customer: 'Aram Khalid' },
-  { code: 'ORD-A8F1R5TT', status: 'CONFIRMED', city: 'Baghdad', total: 128, date: '2026-12-21', customer: 'Sara Hussein' },
-  { code: 'ORD-Z7Q4W9NB', status: 'SHIPPED', city: 'Mosul', total: 42, date: '2026-12-20', customer: 'Karim Nouri' },
-  { code: 'ORD-P2L6C3HD', status: 'DELIVERED', city: 'Erbil', total: 89, date: '2026-12-18', customer: 'Lana Tofiq' },
-  { code: 'ORD-J5V8E1KY', status: 'CANCELLED', city: 'Basra', total: 27, date: '2026-12-17', customer: 'Omar Jaber' }
-];
-
-const STATUS_COLORS: Record<string, string> = {
-  PENDING: 'bg-amber-100 text-amber-700',
-  CONFIRMED: 'bg-blue-100 text-blue-700',
-  SHIPPED: 'bg-indigo-100 text-indigo-700',
-  DELIVERED: 'bg-green-100 text-green-700',
-  CANCELLED: 'bg-red-100 text-red-700'
-};
-
-const NEXT_STATUS: Record<string, string> = {
-  PENDING: 'CONFIRMED',
-  CONFIRMED: 'SHIPPED',
-  SHIPPED: 'DELIVERED'
-};
+import { ADMIN_ORDERS, NEXT_STATUS, type AdminOrderStatus } from '@/lib/admin-data';
+import { AdminShell } from '@/components/admin/admin-shell';
+import { StatusBadge } from '@/components/admin/status-badge';
+import {
+  ArrowIcon,
+  CheckIcon,
+  ShoppingBagIcon
+} from '@/components/ui/icons';
 
 export default async function AdminOrdersPage({
   params: { locale }
@@ -30,54 +17,105 @@ export default async function AdminOrdersPage({
   params: { locale: string };
 }) {
   unstable_setRequestLocale(locale);
-  const t = await getTranslations('admin');
+  const [t, orderT] = await Promise.all([
+    getTranslations('admin'),
+    getTranslations('orders')
+  ]);
+  const statusLabel = (status: AdminOrderStatus) =>
+    orderT(`statuses.${status.toLowerCase()}`);
+  const pendingCount = ADMIN_ORDERS.filter((order) => order.status === 'PENDING').length;
+  const deliveredCount = ADMIN_ORDERS.filter((order) => order.status === 'DELIVERED').length;
+  const summary = [
+    { label: t('orders'), value: String(ADMIN_ORDERS.length), icon: ShoppingBagIcon },
+    { label: t('newOrders'), value: String(pendingCount), icon: ArrowIcon },
+    { label: orderT('statuses.delivered'), value: String(deliveredCount), icon: CheckIcon }
+  ];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <h1 className="mb-6 text-2xl font-bold">{t('manageOrders')}</h1>
-
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
-            <tr>
-              <th className="px-4 py-3 text-start font-medium">{t('trackingCode')}</th>
-              <th className="px-4 py-3 text-start font-medium">{t('customer')}</th>
-              <th className="px-4 py-3 text-start font-medium">{t('city')}</th>
-              <th className="px-4 py-3 text-start font-medium">{t('total')}</th>
-              <th className="px-4 py-3 text-start font-medium">{t('status')}</th>
-              <th className="px-4 py-3 text-start font-medium">{t('actions')}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {ORDERS.map((o) => (
-              <tr key={o.code} className="hover:bg-slate-50">
-                <td className="px-4 py-3 font-mono text-slate-800">{o.code}</td>
-                <td className="px-4 py-3 text-slate-700">{o.customer}</td>
-                <td className="px-4 py-3 text-slate-500">{o.city}</td>
-                <td className="px-4 py-3 font-semibold text-brand-700">
-                  {formatPrice(o.total, locale)}
-                </td>
-                <td className="px-4 py-3">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_COLORS[o.status]}`}>
-                    {o.status}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  {NEXT_STATUS[o.status] ? (
-                    <button className="text-brand-700 hover:underline">
-                      → {NEXT_STATUS[o.status]}
-                    </button>
-                  ) : o.status === 'PENDING' ? (
-                    <button className="mr-3 text-red-600 hover:underline">✕</button>
-                  ) : (
-                    <span className="text-slate-400">—</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <AdminShell
+      active="orders"
+      title={t('manageOrders')}
+      description={t('ordersDescription')}
+      actions={
+        <Link
+          href="/admin"
+          className="btn-secondary !border-white/20 !bg-white/10 !text-white hover:!bg-white/15 hover:!text-white"
+        >
+          {t('dashboard')}
+        </Link>
+      }
+    >
+      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+        {summary.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div key={item.label} className="surface-card flex items-center gap-4 p-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+                <Icon className="h-5 w-5" />
+              </span>
+              <div>
+                <div className="text-2xl font-extrabold tracking-tight text-slate-950">{item.value}</div>
+                <div className="text-xs font-semibold text-slate-500">{item.label}</div>
+              </div>
+            </div>
+          );
+        })}
       </div>
-    </div>
+
+      <div className="surface-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50/80 text-xs uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-5 py-4 text-start font-bold">{t('trackingCode')}</th>
+                <th className="px-5 py-4 text-start font-bold">{t('customer')}</th>
+                <th className="px-5 py-4 text-start font-bold">{t('city')}</th>
+                <th className="px-5 py-4 text-start font-bold">{t('total')}</th>
+                <th className="px-5 py-4 text-start font-bold">{t('status')}</th>
+                <th className="px-5 py-4 text-start font-bold">{t('actions')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {ADMIN_ORDERS.map((order) => (
+                <tr key={order.code} className="transition-colors hover:bg-slate-50/70">
+                  <td className="px-5 py-4">
+                    <div className="font-mono text-xs font-bold text-slate-800">{order.code}</div>
+                    <div className="mt-1 text-xs text-slate-400">{order.date}</div>
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-extrabold text-brand-700">
+                        {order.customer.charAt(0)}
+                      </span>
+                      <span className="font-semibold text-slate-700">{order.customer}</span>
+                    </div>
+                  </td>
+                  <td className="px-5 py-4 text-slate-500">{order.city}</td>
+                  <td className="px-5 py-4 font-extrabold text-brand-700">
+                    {formatPrice(order.total, locale)}
+                  </td>
+                  <td className="px-5 py-4">
+                    <StatusBadge status={order.status} label={statusLabel(order.status)} />
+                  </td>
+                  <td className="px-5 py-4">
+                    {NEXT_STATUS[order.status] ? (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-brand-700 transition-colors hover:bg-brand-50"
+                      >
+                        {t('changeStatus')}
+                        <ArrowIcon className="h-4 w-4 dir-flip" />
+                      </button>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </AdminShell>
   );
 }

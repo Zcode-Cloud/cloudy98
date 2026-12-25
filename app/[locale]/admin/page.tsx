@@ -1,24 +1,21 @@
+import Image from 'next/image';
 import { unstable_setRequestLocale } from 'next-intl/server';
 import { getTranslations } from 'next-intl/server';
 import { getProducts } from '@/lib/data';
 import { Link } from '@/i18n/navigation';
 import { formatPrice, localize } from '@/lib/utils';
-
-const MOCK_ORDERS = [
-  { code: 'ORD-K3M9X2PQ', status: 'PENDING', city: 'Erbil', total: 64, date: '2026-12-22' },
-  { code: 'ORD-A8F1R5TT', status: 'CONFIRMED', city: 'Baghdad', total: 128, date: '2026-12-21' },
-  { code: 'ORD-Z7Q4W9NB', status: 'SHIPPED', city: 'Mosul', total: 42, date: '2026-12-20' },
-  { code: 'ORD-P2L6C3HD', status: 'DELIVERED', city: 'Erbil', total: 89, date: '2026-12-18' },
-  { code: 'ORD-J5V8E1KY', status: 'CANCELLED', city: 'Basra', total: 27, date: '2026-12-17' }
-];
-
-const STATUS_COLORS: Record<string, string> = {
-  PENDING: 'bg-amber-100 text-amber-700',
-  CONFIRMED: 'bg-blue-100 text-blue-700',
-  SHIPPED: 'bg-indigo-100 text-indigo-700',
-  DELIVERED: 'bg-green-100 text-green-700',
-  CANCELLED: 'bg-red-100 text-red-700'
-};
+import { ADMIN_ORDERS, type AdminOrderStatus } from '@/lib/admin-data';
+import { AdminShell } from '@/components/admin/admin-shell';
+import { StatusBadge } from '@/components/admin/status-badge';
+import {
+  ActivityIcon,
+  ArrowIcon,
+  ArrowUpRightIcon,
+  CheckIcon,
+  PackageIcon,
+  ShoppingBagIcon,
+  UserIcon
+} from '@/components/ui/icons';
 
 export default async function AdminPage({
   params: { locale }
@@ -26,102 +23,185 @@ export default async function AdminPage({
   params: { locale: string };
 }) {
   unstable_setRequestLocale(locale);
-  const t = await getTranslations('admin');
-  const products = await getProducts();
+  const [t, orderT, products] = await Promise.all([
+    getTranslations('admin'),
+    getTranslations('orders'),
+    getProducts()
+  ]);
 
-  const totalSales = MOCK_ORDERS.filter((o) => o.status !== 'CANCELLED').reduce(
-    (s, o) => s + o.total,
+  const totalSales = ADMIN_ORDERS.filter((order) => order.status !== 'CANCELLED').reduce(
+    (sum, order) => sum + order.total,
     0
   );
-  const pendingCount = MOCK_ORDERS.filter((o) => o.status === 'PENDING').length;
-  const lowStock = products.filter((p) => p.stock <= 10);
+  const pendingCount = ADMIN_ORDERS.filter((order) => order.status === 'PENDING').length;
+  const lowStock = products.filter((product) => product.stock <= 10);
+  const statusLabel = (status: AdminOrderStatus) =>
+    orderT(`statuses.${status.toLowerCase()}`);
 
   const stats = [
-    { label: t('totalSales'), value: formatPrice(totalSales, locale), icon: '💰' },
-    { label: t('newOrders'), value: String(pendingCount), icon: '🆕' },
-    { label: t('totalUsers'), value: '1,248', icon: '👥' },
-    { label: t('lowStock'), value: String(lowStock.length), icon: '⚠️' }
+    {
+      label: t('totalSales'),
+      value: formatPrice(totalSales, locale),
+      icon: ActivityIcon,
+      iconClass: 'bg-brand-50 text-brand-600'
+    },
+    {
+      label: t('newOrders'),
+      value: String(pendingCount),
+      icon: ShoppingBagIcon,
+      iconClass: 'bg-blue-50 text-blue-600'
+    },
+    {
+      label: t('totalUsers'),
+      value: '1,248',
+      icon: UserIcon,
+      iconClass: 'bg-violet-50 text-violet-600'
+    },
+    {
+      label: t('lowStock'),
+      value: String(lowStock.length),
+      icon: PackageIcon,
+      iconClass: 'bg-amber-50 text-amber-600'
+    }
   ];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-3xl font-bold">{t('title')}</h1>
-        <div className="flex gap-2">
-          <Link
-            href="/admin/products"
-            className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600"
-          >
-            {t('manageProducts')}
-          </Link>
-          <Link
-            href="/admin/orders"
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-brand-500"
-          >
-            {t('manageOrders')}
-          </Link>
-        </div>
+    <AdminShell
+      active="dashboard"
+      title={t('title')}
+      description={t('dashboardDescription')}
+      actions={
+        <Link
+          href="/products"
+          className="btn-secondary !border-white/20 !bg-white/10 !text-white hover:!bg-white/15 hover:!text-white"
+        >
+          {t('viewStore')}
+          <ArrowUpRightIcon className="h-4 w-4 dir-flip" />
+        </Link>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {stats.map((stat) => {
+          const Icon = stat.icon;
+          return (
+            <div key={stat.label} className="surface-card p-5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-semibold text-slate-500">{stat.label}</span>
+                <span className={`flex h-10 w-10 items-center justify-center rounded-2xl ${stat.iconClass}`}>
+                  <Icon className="h-5 w-5" />
+                </span>
+              </div>
+              <div className="mt-5 text-3xl font-extrabold tracking-[-0.04em] text-slate-950">
+                {stat.value}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
-      {/* Stats */}
-      <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-xl border border-slate-200 bg-white p-5">
-            <div className="text-2xl">{s.icon}</div>
-            <div className="mt-2 text-2xl font-extrabold text-slate-900">{s.value}</div>
-            <div className="text-sm text-slate-500">{s.label}</div>
+      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1.35fr_1fr]">
+        <section className="surface-card overflow-hidden">
+          <div className="flex items-center justify-between gap-4 border-b border-slate-100 p-5">
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-950">{t('recentOrders')}</h2>
+            </div>
+            <Link
+              href="/admin/orders"
+              className="inline-flex shrink-0 items-center gap-2 text-sm font-bold text-brand-700 hover:text-brand-900"
+            >
+              {t('viewAll')}
+              <ArrowIcon className="h-4 w-4 dir-flip" />
+            </Link>
           </div>
-        ))}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Recent orders */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-4 text-lg font-bold">{t('recentOrders')}</h2>
           <ul className="divide-y divide-slate-100">
-            {MOCK_ORDERS.map((o) => (
-              <li key={o.code} className="flex items-center justify-between gap-2 py-3">
-                <div>
-                  <div className="text-sm font-mono font-medium text-slate-800">{o.code}</div>
-                  <div className="text-xs text-slate-400">
-                    {o.city} · {o.date}
+            {ADMIN_ORDERS.map((order) => (
+              <li
+                key={order.code}
+                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-50 text-slate-500">
+                    <ShoppingBagIcon className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <div className="font-mono text-sm font-bold text-slate-800">{order.code}</div>
+                    <div className="mt-1 text-xs text-slate-400">
+                      {order.city} · {order.date}
+                    </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_COLORS[o.status]}`}>
-                    {o.status}
-                  </span>
-                  <span className="text-sm font-bold text-brand-700">
-                    {formatPrice(o.total, locale)}
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                  <StatusBadge status={order.status} label={statusLabel(order.status)} />
+                  <span className="min-w-20 text-end text-sm font-extrabold text-brand-700">
+                    {formatPrice(order.total, locale)}
                   </span>
                 </div>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
 
-        {/* Low stock */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-4 text-lg font-bold">{t('lowStock')}</h2>
-          <ul className="divide-y divide-slate-100">
-            {lowStock.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-2 py-3">
-                <span className="text-sm text-slate-700">{localize(p.name, locale)}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                    p.stock === 0 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
-                  }`}
-                >
-                  {p.stock}
-                </span>
-              </li>
-            ))}
-            {lowStock.length === 0 && (
-              <li className="py-3 text-sm text-slate-400">{t('noLowStock')}</li>
-            )}
-          </ul>
-        </div>
+        <section className="surface-card overflow-hidden">
+          <div className="flex items-center justify-between gap-4 border-b border-slate-100 p-5">
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-950">{t('lowStock')}</h2>
+              <p className="mt-1 text-xs text-slate-400">{t('products')}</p>
+            </div>
+            <Link
+              href="/admin/products"
+              className="inline-flex shrink-0 items-center gap-2 text-sm font-bold text-brand-700 hover:text-brand-900"
+            >
+              {t('viewAll')}
+              <ArrowIcon className="h-4 w-4 dir-flip" />
+            </Link>
+          </div>
+          {lowStock.length === 0 ? (
+            <div className="flex flex-col items-center px-6 py-12 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                <CheckIcon className="h-6 w-6" />
+              </span>
+              <p className="mt-4 text-sm font-semibold text-slate-600">{t('noLowStock')}</p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {lowStock.slice(0, 5).map((product) => (
+                <li key={product.id} className="flex items-center gap-3 p-4 sm:px-5">
+                  <Link
+                    href="/admin/products"
+                    className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-100"
+                  >
+                    <Image
+                      src={product.images[0] || 'https://picsum.photos/seed/placeholder/100/100'}
+                      alt=""
+                      fill
+                      sizes="48px"
+                      className="object-cover"
+                    />
+                  </Link>
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      href="/admin/products"
+                      className="block truncate text-sm font-bold text-slate-800 hover:text-brand-700"
+                    >
+                      {localize(product.name, locale)}
+                    </Link>
+                    <div className="mt-1 text-xs text-slate-400">{product.brand}</div>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
+                      product.stock === 0
+                        ? 'bg-rose-50 text-rose-700'
+                        : 'bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    {product.stock}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
-    </div>
+    </AdminShell>
   );
 }

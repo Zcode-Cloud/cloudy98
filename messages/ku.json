@@ -241,7 +241,13 @@
     "description": "ڕوونکردنەوە",
     "imageUrl": "بەستەری وێنە",
     "createShipping": "دروستکردنی نرخی گەیاندن",
-    "amount": "بڕ"
+    "amount": "بڕ",
+    "administration": "بەڕێوەبەر",
+    "dashboardDescription": "وردەکاری ئاشکرای فرۆشتن، داواکاری، کڕیار و ستۆک.",
+    "productsDescription": "کۆلێکشن، نرخ و ستۆکی خۆت لە یەک شوێن بەڕێوە ببە.",
+    "ordersDescription": "داواکاری کڕیاران بەدواداچوون بکە و دۆخەکان نوێ بکەرەوە.",
+    "viewStore": "بینینی مەجازی",
+    "viewAll": "بینینی هەموو"
   },
   "footer": {
     "rights": "هەموو مافەکان پارێزراون",
