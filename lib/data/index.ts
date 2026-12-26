@@ -1,12 +1,14 @@
 import 'server-only';
 import { isSupabaseConfigured } from '@/lib/supabase/server';
-import type { Product, Category } from '@/lib/types';
-import { seedCategories, seedProducts } from '@/lib/data/seed';
+import type { Product, Category, LocalizedText } from '@/lib/types';
 
 /**
- * Data access layer. Reads from Supabase Postgres when configured,
- * otherwise serves rich seed data so the app works out of the box.
+ * Data access layer. Reads only from Supabase Postgres (snake_case tables).
+ * When Supabase is not configured or a query fails, it returns empty results:
+ * the storefront never shows made-up demo data.
  */
+
+type Row = Record<string, unknown>;
 
 function safeParse<T>(json: unknown, fallback: T): T {
   if (typeof json === 'string') {
@@ -20,21 +22,55 @@ function safeParse<T>(json: unknown, fallback: T): T {
   return fallback;
 }
 
+const EMPTY_TEXT: LocalizedText = { ku: '', ar: '', en: '' };
+
+export function mapCategory(c: Row): Category {
+  return {
+    id: c.id as string,
+    slug: c.slug as string,
+    name: safeParse<LocalizedText>(c.name, EMPTY_TEXT),
+    parentId: (c.parent_id as string) || undefined
+  };
+}
+
+export function mapProduct(p: Row): Product {
+  const variants = (p.variants as Row[] | null) ?? [];
+  return {
+    id: p.id as string,
+    slug: p.slug as string,
+    name: safeParse<LocalizedText>(p.name, EMPTY_TEXT),
+    description: p.description ? safeParse<LocalizedText>(p.description, EMPTY_TEXT) : undefined,
+    price: Number(p.price),
+    discountPrice: p.discount_price != null ? Number(p.discount_price) : undefined,
+    brand: (p.brand as string) || undefined,
+    images: (p.images as string[]) || [],
+    stock: Number(p.stock ?? 0),
+    sku: (p.sku as string) || undefined,
+    rating: Number(p.rating ?? 0),
+    categoryId: (p.category_id as string) || undefined,
+    variants: variants.map((v) => ({
+      id: v.id as string,
+      color: (v.color as string) || undefined,
+      size: (v.size as string) || undefined,
+      stock: Number(v.stock ?? 0),
+      sku: (v.sku as string) || undefined
+    })),
+    createdAt: p.created_at as string
+  };
+}
+
 export async function getCategories(): Promise<Category[]> {
-  if (isSupabaseConfigured()) {
-    const { createClient } = await import('@/lib/supabase/server');
-    const supabase = createClient();
-    const { data } = await supabase.from('categories').select('*');
-    if (data && data.length > 0) {
-      return data.map((c: Record<string, unknown>) => ({
-        id: c.id as string,
-        slug: c.slug as string,
-        name: safeParse(c.name, { ku: '', ar: '', en: '' }),
-        parentId: (c.parentId as string) || undefined
-      }));
-    }
+  if (!isSupabaseConfigured()) return [];
+  const { createClient } = await import('@/lib/supabase/server');
+  const { data, error } = await createClient()
+    .from('categories')
+    .select('*')
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error('getCategories failed:', error.message);
+    return [];
   }
-  return seedCategories;
+  return (data ?? []).map((c) => mapCategory(c as Row));
 }
 
 export interface ProductQuery {
@@ -47,45 +83,20 @@ export interface ProductQuery {
 }
 
 export async function getProducts(query: ProductQuery = {}): Promise<Product[]> {
-  let products = [...seedProducts];
-
-  if (isSupabaseConfigured()) {
-    const { createClient } = await import('@/lib/supabase/server');
-    const supabase = createClient();
-    const { data } = await supabase
-      .from('products')
-      .select('*, variants(*)')
-      .order('createdAt', { ascending: false });
-    if (data && data.length > 0) {
-      products = data.map((p: Record<string, unknown>) => ({
-        id: p.id as string,
-        slug: p.slug as string,
-        name: safeParse(p.name, { ku: '', ar: '', en: '' }),
-        description: p.description ? safeParse(p.description, undefined) : undefined,
-        price: Number(p.price),
-        discountPrice: p.discountPrice != null ? Number(p.discountPrice) : undefined,
-        brand: (p.brand as string) || undefined,
-        images: (p.images as string[]) || [],
-        stock: Number(p.stock ?? 0),
-        sku: (p.sku as string) || undefined,
-        rating: Number(p.rating ?? 0),
-        categoryId: (p.categoryId as string) || undefined,
-        variants: (p.variants as Record<string, unknown>[] || []).map((v) => ({
-          id: v.id as string,
-          color: v.color as string | undefined,
-          size: v.size as string | undefined,
-          stock: Number(v.stock ?? 0),
-          sku: v.sku as string | undefined
-        })),
-        createdAt: p.createdAt as string
-      })) as Product[];
-    }
+  if (!isSupabaseConfigured()) return [];
+  const { createClient } = await import('@/lib/supabase/server');
+  const { data, error } = await createClient()
+    .from('products')
+    .select('*, variants(*)')
+    .order('created_at', { ascending: false });
+  if (error) {
+    console.error('getProducts failed:', error.message);
+    return [];
   }
-
-  return filterProducts(products, query);
+  return filterProducts((data ?? []).map((p) => mapProduct(p as Row)), query);
 }
 
-/** Apply search/filter/sort. Used for both seed and DB paths after mapping. */
+/** Apply search/filter/sort to already-loaded products. */
 export function filterProducts(products: Product[], query: ProductQuery): Product[] {
   let out = products;
 
@@ -111,17 +122,15 @@ export function filterProducts(products: Product[], query: ProductQuery): Produc
     out = out.filter((p) => effectivePrice(p) <= query.maxPrice!);
   }
 
-  if (query.sort === 'newest') {
-    out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  } else if (query.sort === 'cheapest') {
-    out.sort((a, b) => effectivePrice(a) - effectivePrice(b));
+  const sorted = [...out];
+  if (query.sort === 'cheapest') {
+    sorted.sort((a, b) => effectivePrice(a) - effectivePrice(b));
   } else if (query.sort === 'popular') {
-    out.sort((a, b) => b.rating - a.rating);
+    sorted.sort((a, b) => b.rating - a.rating);
   } else {
-    out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
-
-  return out;
+  return sorted;
 }
 
 export function effectivePrice(p: Product): number {
@@ -138,26 +147,14 @@ export async function getBrands(): Promise<string[]> {
   return [...new Set(products.map((p) => p.brand).filter(Boolean) as string[])].sort();
 }
 
+/** City → shipping fee (USD) from the shipping_rates table. Empty when none are set. */
 export async function getShippingRates(): Promise<Record<string, number>> {
-  const rates: Record<string, number> = {
-    'Erbil': 2,
-    'Baghdad': 3,
-    'Mosul': 3,
-    'Basra': 4,
-    'Karbala': 4,
-    'Sulaymaniyah': 3
-  };
-  if (isSupabaseConfigured()) {
-    try {
-      const { createClient } = await import('@/lib/supabase/server');
-      const supabase = createClient();
-      const { data } = await supabase.from('shipping_rates').select('*');
-      if (data && data.length > 0) {
-        return Object.fromEntries(data.map((r: Record<string, unknown>) => [r.city as string, Number(r.amount)]));
-      }
-    } catch {
-      /* fall back to defaults */
-    }
+  if (!isSupabaseConfigured()) return {};
+  const { createClient } = await import('@/lib/supabase/server');
+  const { data, error } = await createClient().from('shipping_rates').select('*');
+  if (error) {
+    console.error('getShippingRates failed:', error.message);
+    return {};
   }
-  return rates;
+  return Object.fromEntries((data ?? []).map((r) => [r.city as string, Number(r.amount)]));
 }

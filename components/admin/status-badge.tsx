@@ -1,4 +1,4 @@
-import type { AdminOrderStatus } from '@/lib/admin-data';
+import type { OrderStatus as AdminOrderStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 const STATUS_STYLES: Record<AdminOrderStatus, string> = {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { generateTrackingCode } from '@/lib/utils';
 import { isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient, isAdminClientConfigured } from '@/lib/supabase/admin';
 
 const OrderSchema = z.object({
   name: z.string().min(3).max(120),
@@ -14,7 +15,7 @@ const OrderSchema = z.object({
   items: z
     .array(
       z.object({
-        productId: z.string(),
+        productId: z.string().uuid(),
         name: z.union([z.string(), z.record(z.string(), z.string())]),
         price: z.number().positive(),
         quantity: z.number().int().positive().max(999),
@@ -29,9 +30,14 @@ const OrderSchema = z.object({
 
 /**
  * POST /api/orders — place a pay-on-delivery order.
- * Stores the order in Supabase when configured; always returns a tracking code.
+ * Writes to Supabase with the service role (orders have no public insert policy).
+ * Returns an error instead of a fake tracking code when the order is not saved.
  */
 export async function POST(request: Request) {
+  if (!isSupabaseConfigured() || !isAdminClientConfigured()) {
+    return NextResponse.json({ error: 'Store is not configured' }, { status: 503 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -49,42 +55,45 @@ export async function POST(request: Request) {
 
   const data = parsed.data;
   const trackingCode = data.trackingCode || generateTrackingCode();
+  const supabase = createAdminClient();
 
-  if (isSupabaseConfigured()) {
-    try {
-      const { createClient } = await import('@/lib/supabase/server');
-      const supabase = createClient();
-      const { data: order, error } = await supabase
-        .from('orders')
-        .insert({
-          tracking_code: trackingCode,
-          status: 'PENDING',
-          customer_name: data.name,
-          phone: data.phone,
-          province: data.province,
-          city: data.city,
-          address: data.address,
-          note: data.note || null,
-          payment_method: 'COD',
-          subtotal: data.subtotal,
-          shipping_fee: data.shippingFee,
-          total: data.total
-        })
-        .select('id')
-        .single();
-      if (!error && order) {
-        const items = data.items.map((i) => ({
-          order_id: order.id,
-          product_id: i.productId,
-          name: i.name,
-          price: i.price,
-          quantity: i.quantity
-        }));
-        await supabase.from('order_items').insert(items);
-      }
-    } catch {
-      /* storage failure shouldn't block the customer */
-    }
+  const { data: order, error } = await supabase
+    .from('orders')
+    .insert({
+      tracking_code: trackingCode,
+      status: 'PENDING',
+      customer_name: data.name,
+      phone: data.phone,
+      province: data.province,
+      city: data.city,
+      address: data.address,
+      note: data.note || null,
+      payment_method: 'COD',
+      subtotal: data.subtotal,
+      shipping_fee: data.shippingFee,
+      total: data.total
+    })
+    .select('id')
+    .single();
+
+  if (error || !order) {
+    console.error('order insert failed:', error?.message);
+    return NextResponse.json({ error: 'Could not save order' }, { status: 500 });
+  }
+
+  const { error: itemsError } = await supabase.from('order_items').insert(
+    data.items.map((i) => ({
+      order_id: order.id,
+      product_id: i.productId,
+      name: i.name,
+      price: i.price,
+      quantity: i.quantity
+    }))
+  );
+  if (itemsError) {
+    console.error('order items insert failed:', itemsError.message);
+    await supabase.from('orders').delete().eq('id', order.id);
+    return NextResponse.json({ error: 'Could not save order items' }, { status: 500 });
   }
 
   return NextResponse.json({ trackingCode }, { status: 201 });
