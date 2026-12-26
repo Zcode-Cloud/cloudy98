@@ -37,13 +37,14 @@ npm run build
 npm run dev                  # http://localhost:3000 → redirects to /ku
 ```
 
-Without Supabase configured the app serves rich **seed catalog data** so everything works out of the box.
+The app reads **only** from Supabase. There is no demo data: add categories, products, shipping rates and users from the admin panel (`/{locale}/admin`).
+
+First admin: create a user in Supabase Auth, then set their profile role to `ADMIN` (see the Admin section below).
 
 ### Database
 
 ```bash
 npm run db:push     # push prisma/schema.prisma to Supabase Postgres
-npm run db:seed     # seed categories + products
 ```
 
 ### Scripts
@@ -54,7 +55,12 @@ npm run db:seed     # seed categories + products
 | `npm run build` | Production build |
 | `npm run typecheck` | TypeScript check |
 | `npm run db:push` | Push Prisma schema |
-| `npm run db:seed` | Seed data |
+
+### Admin panel
+
+- Sign in at `/{locale}/admin/login` (requires an account whose `profiles.role` is `ADMIN`).
+- Products, categories, orders (status flow), users (create + role) and shipping rates are managed from `/{locale}/admin`.
+- Admin writes use the Supabase **service role** key, which must only be set on the server (`SUPABASE_SERVICE_ROLE_KEY`).
 
 ## Structure
 

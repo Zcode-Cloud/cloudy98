@@ -2,22 +2,27 @@ import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
+import { signOutAdmin } from '@/app/[locale]/admin/actions';
 import {
   HomeIcon,
   PackageIcon,
   ShieldIcon,
-  ShoppingBagIcon
+  ShoppingBagIcon,
+  UserIcon,
+  ArrowIcon
 } from '@/components/ui/icons';
 
-type AdminSection = 'dashboard' | 'products' | 'orders';
+type AdminSection = 'dashboard' | 'products' | 'orders' | 'users' | 'shipping';
 
 export async function AdminShell({
+  locale,
   active,
   title,
   description,
   actions,
   children
 }: {
+  locale: string;
   active: AdminSection;
   title: string;
   description: string;
@@ -28,7 +33,9 @@ export async function AdminShell({
   const items = [
     { key: 'dashboard' as const, href: '/admin', label: t('dashboard'), icon: HomeIcon },
     { key: 'products' as const, href: '/admin/products', label: t('products'), icon: PackageIcon },
-    { key: 'orders' as const, href: '/admin/orders', label: t('orders'), icon: ShoppingBagIcon }
+    { key: 'orders' as const, href: '/admin/orders', label: t('orders'), icon: ShoppingBagIcon },
+    { key: 'users' as const, href: '/admin/users', label: t('usersNav'), icon: UserIcon },
+    { key: 'shipping' as const, href: '/admin/shipping', label: t('shipping'), icon: ArrowIcon }
   ];
 
   return (
@@ -47,7 +54,18 @@ export async function AdminShell({
               </h1>
               <p className="mt-3 text-sm leading-6 text-slate-300 sm:text-base">{description}</p>
             </div>
-            {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
+            <div className="flex flex-wrap items-center gap-3">
+              {actions}
+              <form action={signOutAdmin}>
+                <input type="hidden" name="locale" value={locale} />
+                <button
+                  type="submit"
+                  className="rounded-full px-4 py-2.5 text-sm font-bold text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  {t('signOut')}
+                </button>
+              </form>
+            </div>
           </div>
 
           <nav
